@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RAG-PBPK</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1f2933;
+        --muted: #65727f;
+        --line: #d7dee7;
+        --soft: #f5f7fa;
+        --accent: #0f766e;
+        --accent-dark: #115e59;
+        --warn: #9a3412;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Arial, sans-serif;
+        color: var(--ink);
+        background: #ffffff;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+        padding: 14px 22px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      h1 {
+        font-size: 20px;
+        line-height: 1.2;
+        margin: 0;
+        font-weight: 650;
+      }
+      .subtitle {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 3px;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+        min-height: calc(100vh - 57px);
+      }
+      aside {
+        border-right: 1px solid var(--line);
+        padding: 18px;
+        background: var(--soft);
+        overflow: auto;
+      }
+      section {
+        padding: 22px;
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin: 14px 0 6px;
+      }
+      textarea,
+      input,
+      select {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        color: var(--ink);
+        font: inherit;
+        padding: 10px 11px;
+      }
+      textarea {
+        min-height: 170px;
+        resize: vertical;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .checks {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 14px 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .checks input {
+        width: 16px;
+        height: 16px;
+      }
+      button {
+        border: 0;
+        border-radius: 6px;
+        background: var(--accent);
+        color: white;
+        font-weight: 650;
+        padding: 10px 14px;
+        cursor: pointer;
+        width: 100%;
+      }
+      button:hover {
+        background: var(--accent-dark);
+      }
+      .secondary {
+        background: #ffffff;
+        border: 1px solid var(--line);
+        color: var(--ink);
+      }
+      .secondary:hover {
+        background: #eef3f7;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      .status {
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .answer {
+        max-width: 980px;
+        white-space: pre-wrap;
+        line-height: 1.55;
+        font-size: 15px;
+      }
+      .empty {
+        color: var(--muted);
+      }
+      .citation {
+        border-top: 1px solid var(--line);
+        padding: 14px 0;
+        max-width: 980px;
+      }
+      .citation h3 {
+        font-size: 16px;
+        margin: 0 0 5px;
+        color: #0f3f3a;
+      }
+      .source-label {
+        display: inline-block;
+        color: var(--accent-dark);
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        margin-bottom: 5px;
+      }
+      .authors {
+        color: #334155;
+        font-size: 13px;
+        line-height: 1.4;
+        margin-bottom: 5px;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 8px;
+      }
+      .quote {
+        font-size: 13px;
+        line-height: 1.45;
+        color: #334155;
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .figure-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        max-width: 520px;
+        margin-bottom: 14px;
+      }
+      .figure-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        gap: 12px;
+        max-width: 980px;
+        margin-bottom: 22px;
+      }
+      .figure-thumb {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        overflow: hidden;
+        cursor: pointer;
+      }
+      .figure-thumb img {
+        width: 100%;
+        height: 190px;
+        object-fit: cover;
+        object-position: top;
+        display: block;
+        background: #eef2f6;
+      }
+      .figure-caption {
+        padding: 8px;
+        font-size: 12px;
+        line-height: 1.35;
+        color: #334155;
+      }
+      .figure-caption strong {
+        display: block;
+        color: var(--ink);
+        margin-bottom: 4px;
+      }
+      dialog {
+        width: min(96vw, 1120px);
+        max-height: 94vh;
+        border: 0;
+        border-radius: 8px;
+        padding: 0;
+        box-shadow: 0 24px 80px rgba(15, 23, 42, 0.35);
+      }
+      dialog::backdrop {
+        background: rgba(15, 23, 42, 0.55);
+      }
+      .modal-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .modal-head button {
+        width: auto;
+        padding: 7px 10px;
+      }
+      .modal-body {
+        padding: 10px;
+        overflow: auto;
+        max-height: calc(94vh - 52px);
+      }
+      .modal-body img {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .hint {
+        margin: 12px 0 16px;
+        padding: 11px 12px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #ffffff;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .scope {
+        margin-top: 16px;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .scope h2 {
+        font-size: 14px;
+        margin: 0 0 8px;
+      }
+      .scope ul {
+        margin: 0;
+        padding-left: 18px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .question-types {
+        margin-top: 16px;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .question-types h2 {
+        font-size: 14px;
+        margin: 0 0 10px;
+      }
+      details {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        margin-bottom: 8px;
+      }
+      summary {
+        cursor: pointer;
+        padding: 9px 10px;
+        font-size: 13px;
+        font-weight: 650;
+      }
+      .type-list {
+        padding: 0 10px 10px;
+        display: grid;
+        gap: 7px;
+      }
+      .type-question {
+        width: 100%;
+        text-align: left;
+        border: 0;
+        border-left: 3px solid #d0e2df;
+        border-radius: 0;
+        background: #f8fafc;
+        color: #334155;
+        padding: 7px 8px;
+        font-weight: 500;
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      .type-question:hover {
+        background: #eef8f6;
+        color: var(--accent-dark);
+      }
+      .password-panel[hidden] {
+        display: none;
+      }
+      @media (max-width: 860px) {
+        main {
+          display: block;
+        }
+        aside {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>RAG-PBPK</h1>
+        <div class="subtitle">Local PBPK literature assistant · SQLite retrieval · Azure OpenAI answers</div>
+      </div>
+      <div class="status" id="health">Checking index...</div>
+    </header>
+    <main>
+      <aside>
+        <div id="passwordPanel" class="password-panel" hidden>
+          <label for="password">App password</label>
+          <input id="password" type="password" autocomplete="current-password" />
+        </div>
+
+        <label for="question">Question</label>
+        <textarea id="question">How does pregnancy alter methadone fetal exposure and placental transfer?</textarea>
+        <div class="hint">
+          Search works best with concrete scientific terms: drug, species, tissue, enzyme/transporter, pregnancy state,
+          parameter, or model endpoint.
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="topK">Top K</label>
+            <input id="topK" type="number" min="1" max="20" value="8" />
+          </div>
+          <div>
+            <label for="category">Category</label>
+            <select id="category">
+              <option value="">All categories</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checks">
+          <input id="answerMode" type="checkbox" checked />
+          Generate answer
+        </label>
+
+        <button id="run">Run query</button>
+        <button id="searchOnly" class="secondary" style="margin-top: 8px;">Find citations only</button>
+        <div class="status" id="status"></div>
+
+        <div class="scope">
+          <h2>Good Search Angles</h2>
+          <ul>
+            <li>Drug: methadone, nicotine, cotinine, buprenorphine, morphine</li>
+            <li>Population: pregnancy, fetus, neonate, adult, animal species</li>
+            <li>Mechanism: placental transfer, CYP metabolism, transporters, clearance</li>
+            <li>Modeling: compartments, parameters, validation, sensitivity, extrapolation</li>
+            <li>Evidence: human perfusion, animal data, clinical PK, PBPK/PD model papers</li>
+          </ul>
+        </div>
+
+        <div class="question-types">
+          <h2>Question Types</h2>
+          <div id="questionTypes"></div>
+        </div>
+      </aside>
+      <section>
+        <h2>Answer</h2>
+        <div id="answer" class="answer empty">Ask a question to retrieve PBPK literature chunks.</div>
+        <h2>Figures</h2>
+        <div class="figure-actions">
+          <button id="findDiagrams" class="secondary">PBPK diagrams</button>
+          <button id="findProfiles" class="secondary">PK time profiles</button>
+        </div>
+        <div id="figures" class="figure-grid"></div>
+        <h2>Citations</h2>
+        <div id="citations"></div>
+      </section>
+    </main>
+    <dialog id="figureDialog">
+      <div class="modal-head">
+        <div id="figureTitle"></div>
+        <button id="closeFigure" class="secondary">Close</button>
+      </div>
+      <div class="modal-body">
+        <img id="figureFull" alt="Selected PDF page" />
+      </div>
+    </dialog>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const questionTypes = [
+        {
+          title: "Find Key PK Parameters",
+          questions: [
+            "What clearance, half-life, volume, or bioavailability values are reported for methadone?",
+            "Which nicotine and cotinine parameters are used in pregnancy PBPK models?",
+            "Find reported fetal:maternal concentration ratios for opioids."
+          ]
+        },
+        {
+          title: "Model Structure",
+          questions: [
+            "Which compartments are included in published nicotine PBPK models?",
+            "How do methadone PBPK models represent placenta and fetal tissues?",
+            "What assumptions are used for tissue partitioning and protein binding?"
+          ]
+        },
+        {
+          title: "Pregnancy And Placenta",
+          questions: [
+            "How does pregnancy change methadone exposure and placental transfer?",
+            "What evidence exists for placental metabolism or transport of buprenorphine?",
+            "Which studies measured opioid transfer in perfused human placenta?"
+          ]
+        },
+        {
+          title: "Mechanisms",
+          questions: [
+            "What CYP enzymes are involved in nicotine and cotinine metabolism?",
+            "What transporters affect methadone or opioid placental transfer?",
+            "How is P-glycoprotein discussed in transplacental drug transfer?"
+          ]
+        },
+        {
+          title: "Species Extrapolation",
+          questions: [
+            "Which animal data are available for opioid fetal exposure?",
+            "How do rat and human findings differ for prenatal opioid exposure?",
+            "Which parameters need scaling when extrapolating animal PBPK models to humans?"
+          ]
+        },
+        {
+          title: "Evidence Quality",
+          questions: [
+            "Which papers provide direct experimental evidence versus model assumptions?",
+            "What validation data are used for nicotine or methadone PBPK models?",
+            "Where are the main gaps for building a new PBPK model?"
+          ]
+        }
+      ];
+
+      for (const group of questionTypes) {
+        const details = document.createElement("details");
+        details.open = group.title === "Pregnancy And Placenta";
+        const summary = document.createElement("summary");
+        summary.textContent = group.title;
+        const list = document.createElement("div");
+        list.className = "type-list";
+        for (const question of group.questions) {
+          const button = document.createElement("button");
+          button.className = "type-question";
+          button.type = "button";
+          button.textContent = question;
+          button.addEventListener("click", () => {
+            $("question").value = question;
+            $("answerMode").checked = true;
+          });
+          list.appendChild(button);
+        }
+        details.appendChild(summary);
+        details.appendChild(list);
+        $("questionTypes").appendChild(details);
+      }
+
+      async function health() {
+        try {
+          const res = await fetch("/health");
+          const data = await res.json();
+          $("health").textContent = data.ok
+            ? `SQLite ready (${(data.database_size / 1024 / 1024).toFixed(1)} MB)`
+            : "Index unavailable";
+          $("passwordPanel").hidden = !data.auth_required;
+        } catch {
+          $("health").textContent = "Index unavailable";
+          $("health").classList.add("warn");
+        }
+      }
+
+      async function loadCategories() {
+        try {
+          const res = await fetch("/api/categories");
+          const data = await res.json();
+          for (const item of data.categories || []) {
+            const option = document.createElement("option");
+            option.value = item.category;
+            option.textContent = `${item.label} (${item.document_count} docs)`;
+            $("category").appendChild(option);
+          }
+        } catch {
+          const option = document.createElement("option");
+          option.value = "";
+          option.textContent = "All categories";
+        }
+      }
+
+      function renderCitations(items) {
+        $("citations").innerHTML = "";
+        for (const [idx, item] of items.entries()) {
+          const pages = item.start_page === item.end_page
+            ? `p. ${item.start_page}`
+            : `pp. ${item.start_page}-${item.end_page}`;
+          const div = document.createElement("div");
+          div.className = "citation";
+          div.innerHTML = `
+            <span class="source-label">Source literature</span>
+            <h3>[${idx + 1}] ${escapeHtml(item.title)}</h3>
+            ${item.authors ? `<div class="authors">${escapeHtml(item.authors)}</div>` : ""}
+            <div class="meta">${pages} · ${escapeHtml(item.category || "")} · ${escapeHtml(item.tier || "")} · ${escapeHtml(item.source_name || "")} · score ${item.score.toFixed(4)}</div>
+            <div class="quote">${escapeHtml(item.text)}</div>
+          `;
+          $("citations").appendChild(div);
+        }
+      }
+
+      function renderFigures(items) {
+        $("figures").innerHTML = "";
+        if (!items || !items.length) {
+          const div = document.createElement("div");
+          div.className = "empty";
+          div.textContent = "No likely figure pages found for this query.";
+          $("figures").appendChild(div);
+          return;
+        }
+        for (const item of items) {
+          const card = document.createElement("div");
+          card.className = "figure-thumb";
+          card.innerHTML = `
+            <img src="${item.thumbnail_url}" alt="Page thumbnail" loading="lazy" />
+            <div class="figure-caption">
+              <strong>${escapeHtml(item.title)}</strong>
+              Page ${item.page} · ${escapeHtml(item.category || "")}
+            </div>
+          `;
+          card.addEventListener("click", () => {
+            $("figureTitle").textContent = `${item.title} · page ${item.page}`;
+            $("figureFull").src = item.image_url;
+            $("figureDialog").showModal();
+          });
+          $("figures").appendChild(card);
+        }
+      }
+
+      async function findFigures(mode) {
+        $("status").textContent = "Finding figure pages...";
+        const base = $("question").value.trim();
+        const question = mode === "diagram"
+          ? `${base} PBPK diagram compartment model schematic`
+          : `${base} concentration time profile plasma AUC PK curve`;
+        try {
+          const res = await fetch("/api/figures", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-App-Password": $("password").value,
+            },
+            body: JSON.stringify({
+              question,
+              top_k: Math.max(6, Number($("topK").value || 8)),
+              answer: false,
+            }),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          const data = await res.json();
+          renderFigures(data.figures || []);
+          $("status").textContent = `Found ${(data.figures || []).length} likely figure pages.`;
+        } catch (err) {
+          $("status").textContent = err.message || String(err);
+          $("status").classList.add("warn");
+        }
+      }
+
+      function escapeHtml(text) {
+        return String(text || "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      async function runQuery(forceSearchOnly = false) {
+        $("run").disabled = true;
+        $("searchOnly").disabled = true;
+        $("status").textContent = "Working...";
+        $("answer").textContent = "";
+        $("answer").classList.remove("empty");
+        $("citations").innerHTML = "";
+        $("figures").innerHTML = "";
+        try {
+          const body = {
+            question: $("question").value,
+            top_k: Number($("topK").value || 8),
+            category: $("category").value,
+            answer: forceSearchOnly ? false : $("answerMode").checked,
+          };
+          const res = await fetch("/api/query", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-App-Password": $("password").value,
+            },
+            body: JSON.stringify(body),
+          });
+          if (!res.ok) {
+            throw new Error(await res.text());
+          }
+          const data = await res.json();
+          $("answer").textContent = data.answer || "Search-only mode: citations returned below.";
+          renderCitations(data.citations || []);
+          $("status").textContent = `Returned ${(data.citations || []).length} citations.`;
+        } catch (err) {
+          $("answer").textContent = "Request failed.";
+          $("answer").classList.add("empty");
+          $("status").textContent = err.message || String(err);
+          $("status").classList.add("warn");
+        } finally {
+          $("run").disabled = false;
+          $("searchOnly").disabled = false;
+        }
+      }
+
+      $("run").addEventListener("click", () => runQuery(false));
+      $("searchOnly").addEventListener("click", () => runQuery(true));
+      $("findDiagrams").addEventListener("click", () => findFigures("diagram"));
+      $("findProfiles").addEventListener("click", () => findFigures("profile"));
+      $("closeFigure").addEventListener("click", () => $("figureDialog").close());
+
+      health();
+      loadCategories();
+    </script>
+  </body>
+</html>
