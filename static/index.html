@@ -53,6 +53,9 @@
       footer a {
         color: inherit;
       }
+      footer div + div {
+        margin-top: 4px;
+      }
       main {
         display: grid;
         grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
@@ -411,8 +414,14 @@
       </section>
     </main>
     <footer>
-      For any technical questions or suggestions regarding this app, please contact
-      <a href="mailto:harvey.nz@gmail.com">Dr Harvey Ho</a>.
+      <div>
+        For any technical questions or suggestions regarding this app, please contact
+        <a href="mailto:harvey.nz@gmail.com">Dr Harvey Ho</a>.
+      </div>
+      <div>
+        &copy; 2026 Harvey Ho &middot; released under the
+        <a href="https://github.com/hwe001/pbpk-rag-app/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      </div>
     </footer>
     <dialog id="figureDialog">
       <div class="modal-head">
