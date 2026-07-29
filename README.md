@@ -5,12 +5,22 @@ Low-cost PBPK literature RAG app:
 ```text
 FastAPI app
   -> downloads pbpk_rag.sqlite from Azure Blob
-  -> searches SQLite FTS locally
+  -> hybrid search locally: SQLite FTS5/BM25 + precomputed Azure OpenAI embeddings,
+     fused via reciprocal rank fusion
   -> calls Azure OpenAI for grounded answers
   -> downloads source PDFs from Azure Blob on demand for figure rendering
 ```
 
 No Azure AI Search is required.
+
+## Hybrid Search
+
+Each query is scored two ways and the results are merged:
+
+- **BM25** (`chunks_fts` FTS5 virtual table) — exact/keyword matches.
+- **Semantic** (Azure OpenAI `text-embedding-3-small`, 1536-dim) — catches paraphrases and synonyms BM25 misses.
+
+Both ranked lists are combined via [Reciprocal Rank Fusion](https://en.wikipedia.org/wiki/Reciprocal_rank_fusion) (`k=60`) and truncated to `top_k`. Chunk embeddings are backfilled once via `backfill_embeddings.py` (idempotent — only embeds rows missing an embedding) and baked into the `chunks.embedding` column; at request time only the user's question is embedded (one small Azure OpenAI call per query, alongside the existing chat-completion call). If the sqlite index predates this feature (no `embedding_meta` table, or a deployment/dimension mismatch), the app logs a warning and falls back to BM25-only automatically.
 
 Current validated status:
 
@@ -38,6 +48,8 @@ https://harvey102.blob.core.windows.net/pbpk-rag/sources/<original filename>.pdf
 ```
 
 The container is private. The app downloads both using `AZURE_STORAGE_CONNECTION_STRING`.
+
+`backfill_embeddings.py` adds/refreshes the `chunks.embedding` column on the existing sqlite in place (idempotent — only re-embeds rows missing an embedding). Run it locally against the sqlite, then re-upload the file to `indexes/pbpk_rag.sqlite` for the change to reach production.
 `render_pdf_page` checks the local `locator` path first (unchanged local-dev
 behavior) and only falls back to Blob + a local cache (`PBPK_PDF_CACHE`,
 default `/tmp/pbpk_pdfs`) when the local path isn't present — which is the
@@ -52,6 +64,7 @@ APP_PASSWORD=
 AZURE_OPENAI_ENDPOINT=
 AZURE_OPENAI_API_KEY=
 AZURE_OPENAI_DEPLOYMENT=
+AZURE_OPENAI_EMBEDDING_DEPLOYMENT=text-embedding-3-small
 AZURE_OPENAI_API_VERSION=2024-02-01
 AZURE_STORAGE_CONNECTION_STRING=
 AZURE_STORAGE_CONTAINER=pbpk-rag

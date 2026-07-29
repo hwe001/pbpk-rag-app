@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+import numpy as np
 from azure.storage.blob import BlobClient
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +24,8 @@ STATIC_DIR = APP_DIR / "static"
 DEFAULT_DB_PATH = Path(os.environ.get("PBPK_SQLITE_PATH", "/tmp/pbpk_rag.sqlite"))
 DEFAULT_FIGURE_CACHE = Path(os.environ.get("PBPK_FIGURE_CACHE", "/tmp/pbpk_figures"))
 DEFAULT_PDF_CACHE = Path(os.environ.get("PBPK_PDF_CACHE", "/tmp/pbpk_pdfs"))
+DEFAULT_EMBEDDING_DEPLOYMENT = "text-embedding-3-small"
+RRF_K = 60
 STOPWORDS = {
     "a",
     "an",
@@ -334,6 +337,149 @@ def ensure_pdf_source(locator: str) -> Path | None:
     return cached_path
 
 
+def embedding_deployment_name() -> str:
+    return env_any("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", default=DEFAULT_EMBEDDING_DEPLOYMENT)
+
+
+def embed_texts_azure_openai(texts: list[str]) -> list[list[float]]:
+    endpoint = require_env("AZURE_OPENAI_ENDPOINT").rstrip("/")
+    key = require_env("AZURE_OPENAI_API_KEY")
+    deployment = embedding_deployment_name()
+    api_version = env_any("AZURE_OPENAI_API_VERSION", default="2024-02-01")
+
+    quoted_deployment = urllib.parse.quote(deployment, safe="")
+    url = f"{endpoint}/openai/deployments/{quoted_deployment}/embeddings?api-version={api_version}"
+    request = urllib.request.Request(
+        url,
+        data=json.dumps({"input": texts}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "api-key": key},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
+        body = json.loads(response.read().decode("utf-8"))
+    return [item["embedding"] for item in sorted(body["data"], key=lambda item: item["index"])]
+
+
+def embed_query(question: str) -> np.ndarray:
+    vec = np.asarray(embed_texts_azure_openai([question])[0], dtype=np.float32)
+    norm = np.linalg.norm(vec)
+    if norm > 0:
+        vec = vec / norm
+    return vec
+
+
+_EMBED_MATRIX_CACHE: dict[str, Any] = {}
+_SEMANTIC_DISABLED = False
+
+
+def get_embedding_matrix() -> tuple[np.ndarray, list[str], list[str], list[str]]:
+    global _SEMANTIC_DISABLED
+    db_path = ensure_database()
+    cache_key = str(db_path)
+    if cache_key in _EMBED_MATRIX_CACHE:
+        return _EMBED_MATRIX_CACHE[cache_key]
+
+    con = sqlite3.connect(sqlite_uri(db_path), uri=True, check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    try:
+        tables = {row["name"] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "embedding_meta" not in tables:
+            _SEMANTIC_DISABLED = True
+            empty = ([], [], [], np.zeros((0, 0), dtype=np.float32))
+            _EMBED_MATRIX_CACHE[cache_key] = empty
+            return empty
+
+        meta = con.execute("SELECT model_name, dim FROM embedding_meta LIMIT 1").fetchone()
+        if meta is None or meta["model_name"] != embedding_deployment_name():
+            _SEMANTIC_DISABLED = True
+            empty = ([], [], [], np.zeros((0, 0), dtype=np.float32))
+            _EMBED_MATRIX_CACHE[cache_key] = empty
+            return empty
+
+        rows = con.execute(
+            "SELECT chunk_id, category, tier, embedding FROM chunks WHERE embedding IS NOT NULL ORDER BY rowid"
+        ).fetchall()
+    finally:
+        con.close()
+
+    if not rows:
+        _SEMANTIC_DISABLED = True
+        empty = ([], [], [], np.zeros((0, 0), dtype=np.float32))
+        _EMBED_MATRIX_CACHE[cache_key] = empty
+        return empty
+
+    dim = int(meta["dim"])
+    chunk_ids = [row["chunk_id"] for row in rows]
+    categories = [row["category"] for row in rows]
+    tiers = [row["tier"] for row in rows]
+    matrix = np.frombuffer(b"".join(row["embedding"] for row in rows), dtype=np.float32).reshape(len(rows), dim)
+    result = (chunk_ids, categories, tiers, matrix)
+    _EMBED_MATRIX_CACHE[cache_key] = result
+    return result
+
+
+def semantic_search(question: str, top_k: int, category: str = "", tier: str = "") -> list[str]:
+    chunk_ids, categories, tiers, matrix = get_embedding_matrix()
+    if _SEMANTIC_DISABLED or not chunk_ids:
+        return []
+
+    query_vec = embed_query(question)
+    sims = matrix @ query_vec
+    order = np.argsort(-sims)
+
+    result = []
+    for i in order:
+        if category and categories[i] != category:
+            continue
+        if tier and tiers[i] != tier:
+            continue
+        result.append(chunk_ids[i])
+        if len(result) >= top_k:
+            break
+    return result
+
+
+def reciprocal_rank_fusion(rankings: list[list[str]], k: int = RRF_K) -> list[tuple[str, float]]:
+    scores: dict[str, float] = {}
+    for ranking in rankings:
+        for rank, chunk_id in enumerate(ranking):
+            scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (k + rank + 1)
+    return sorted(scores.items(), key=lambda pair: pair[1], reverse=True)
+
+
+def fetch_chunk_rows_by_ids(chunk_ids: list[str], category: str = "", tier: str = "") -> list[sqlite3.Row]:
+    if not chunk_ids:
+        return []
+
+    db_path = ensure_database()
+    placeholders = ", ".join("?" for _ in chunk_ids)
+    params: list[Any] = list(chunk_ids)
+    filters = []
+    if category:
+        filters.append("c.category = ?")
+        params.append(category)
+    if tier:
+        filters.append("c.tier = ?")
+        params.append(tier)
+    where_extra = " AND " + " AND ".join(filters) if filters else ""
+
+    con = sqlite3.connect(sqlite_uri(db_path), uri=True, check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    try:
+        return con.execute(
+            f"""
+            SELECT c.chunk_id, c.doc_id, c.title, c.category, c.tier, c.source,
+                   c.start_page, c.end_page, c.tags_json, c.locator, c.text
+            FROM chunks c
+            WHERE c.chunk_id IN ({placeholders})
+            {where_extra}
+            """,
+            params,
+        ).fetchall()
+    finally:
+        con.close()
+
+
 def fetch_chunk_rows(match_query: str, top_k: int, category: str = "", tier: str = "") -> list[sqlite3.Row]:
     if not match_query:
         return []
@@ -382,33 +528,51 @@ def fetch_chunk_rows(match_query: str, top_k: int, category: str = "", tier: str
 
 
 def search_chunks(question: str, top_k: int, category: str = "", tier: str = "") -> list[SearchHit]:
+    pool = max(top_k * 4, 20)
     normalized = fts_query(question)
-    if not normalized:
+
+    bm25_rows = fetch_chunk_rows(normalized, pool, category, tier) if normalized else []
+    if not bm25_rows:
+        bm25_rows = fetch_chunk_rows(fts_or_query(question), pool, category, tier)
+
+    semantic_ids = semantic_search(question, pool, category, tier)
+
+    fused = reciprocal_rank_fusion([[row["chunk_id"] for row in bm25_rows], semantic_ids])
+    top_ids = [chunk_id for chunk_id, _ in fused[:top_k]]
+    if not top_ids:
         return []
 
-    rows = fetch_chunk_rows(normalized, top_k, category, tier)
-    if not rows:
-        rows = fetch_chunk_rows(fts_or_query(question), top_k, category, tier)
+    row_by_id = {row["chunk_id"]: row for row in bm25_rows}
+    missing_ids = [chunk_id for chunk_id in top_ids if chunk_id not in row_by_id]
+    if missing_ids:
+        for row in fetch_chunk_rows_by_ids(missing_ids, category, tier):
+            row_by_id[row["chunk_id"]] = row
 
-    return [
-        SearchHit(
-            chunk_id=row["chunk_id"],
-            doc_id=row["doc_id"],
-            title=row["title"],
-            authors=infer_authors(row["doc_id"], row["title"]),
-            source_name=Path(row["locator"]).name if row["locator"] else "",
-            category=row["category"],
-            tier=row["tier"],
-            source=row["source"],
-            start_page=row["start_page"],
-            end_page=row["end_page"],
-            tags=parse_tags(row["tags_json"]),
-            locator=row["locator"],
-            score=float(row["score"]),
-            text=snippet(row["text"], 1200),
+    rrf_by_id = dict(fused)
+    hits = []
+    for chunk_id in top_ids:
+        row = row_by_id.get(chunk_id)
+        if row is None:
+            continue
+        hits.append(
+            SearchHit(
+                chunk_id=row["chunk_id"],
+                doc_id=row["doc_id"],
+                title=row["title"],
+                authors=infer_authors(row["doc_id"], row["title"]),
+                source_name=Path(row["locator"]).name if row["locator"] else "",
+                category=row["category"],
+                tier=row["tier"],
+                source=row["source"],
+                start_page=row["start_page"],
+                end_page=row["end_page"],
+                tags=parse_tags(row["tags_json"]),
+                locator=row["locator"],
+                score=-rrf_by_id[chunk_id],
+                text=snippet(row["text"], 1200),
+            )
         )
-        for row in rows
-    ]
+    return hits
 
 
 def likely_figure_rows(question: str, top_k: int) -> list[sqlite3.Row]:
@@ -546,6 +710,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.on_event("startup")
+def warm_semantic_search() -> None:
+    try:
+        get_embedding_matrix()
+    except Exception:
+        pass
 
 
 @app.get("/")
