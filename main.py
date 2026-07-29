@@ -7,7 +7,7 @@ import sqlite3
 import hashlib
 import urllib.parse
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from azure.storage.blob import BlobClient
@@ -307,8 +307,13 @@ def ensure_pdf_source(locator: str) -> Path | None:
     if not connection_string:
         return None
 
+    # locator values are Windows paths (source machine), so the filename
+    # must be parsed with PureWindowsPath regardless of the runtime OS --
+    # plain Path().name silently returns the whole string unchanged on
+    # Linux, since PosixPath doesn't treat backslash as a separator.
+    filename = PureWindowsPath(locator).name
     cache_dir = Path(os.environ.get("PBPK_PDF_CACHE", str(DEFAULT_PDF_CACHE)))
-    cached_path = cache_dir / local_path.name
+    cached_path = cache_dir / filename
     if cached_path.exists() and cached_path.stat().st_size > 0:
         return cached_path
 
@@ -317,7 +322,7 @@ def ensure_pdf_source(locator: str) -> Path | None:
     blob = BlobClient.from_connection_string(
         conn_str=connection_string,
         container_name=container,
-        blob_name=f"{prefix}{local_path.name}",
+        blob_name=f"{prefix}{filename}",
     )
     if not blob.exists():
         return None
