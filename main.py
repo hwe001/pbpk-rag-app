@@ -134,6 +134,15 @@ def require_env(*names: str) -> str:
     raise RuntimeError(f"Missing required environment variable: {' or '.join(names)}")
 
 
+def figures_enabled() -> bool:
+    """Figure retrieval rasterizes and serves full source-PDF pages, which may be
+    copyrighted journal content. Off by default; the internal deployment sets
+    ENABLE_FIGURES=true explicitly. The public deployment leaves this unset, so
+    it never rasterizes or serves a source page image to an unauthenticated
+    Internet user."""
+    return env_any("ENABLE_FIGURES", default="false").lower() == "true"
+
+
 def check_password(x_app_password: str | None) -> None:
     expected = os.environ.get("APP_PASSWORD")
     if expected and x_app_password != expected:
@@ -731,12 +740,14 @@ def health() -> dict[str, Any]:
             "ok": True,
             "database_size": db_path.stat().st_size,
             "auth_required": bool(os.environ.get("APP_PASSWORD")),
+            "figures_enabled": figures_enabled(),
         }
     except Exception as exc:
         return {
             "ok": False,
             "error": str(exc),
             "auth_required": bool(os.environ.get("APP_PASSWORD")),
+            "figures_enabled": figures_enabled(),
         }
 
 
@@ -763,6 +774,8 @@ def categories() -> dict[str, Any]:
 @app.post("/api/figures")
 def figures(req: QueryRequest, x_app_password: str | None = Header(default=None)) -> dict[str, Any]:
     check_password(x_app_password)
+    if not figures_enabled():
+        raise HTTPException(status_code=404, detail="Figure retrieval is not enabled on this deployment")
     rows = likely_figure_rows(req.question, req.top_k)
     return {"figures": [build_figure_hit(row) for row in rows]}
 
@@ -773,6 +786,8 @@ def figure_image(
     page: int = Query(..., ge=1),
     kind: str = Query("thumb", pattern="^(thumb|full)$"),
 ) -> FileResponse:
+    if not figures_enabled():
+        raise HTTPException(status_code=404, detail="Figure retrieval is not enabled on this deployment")
     row = get_chunk(chunk_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Chunk not found")

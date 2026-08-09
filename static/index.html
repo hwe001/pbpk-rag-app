@@ -441,12 +441,14 @@
       <section>
         <h2>Answer</h2>
         <div id="answer" class="answer empty">Ask a question to retrieve PBPK literature chunks.</div>
-        <h2>Figures</h2>
-        <div class="figure-actions">
-          <button id="findDiagrams" class="secondary">PBPK diagrams</button>
-          <button id="findProfiles" class="secondary">PK time profiles</button>
+        <div id="figuresSection" hidden>
+          <h2>Figures</h2>
+          <div class="figure-actions">
+            <button id="findDiagrams" class="secondary">PBPK diagrams</button>
+            <button id="findProfiles" class="secondary">PK time profiles</button>
+          </div>
+          <div id="figures" class="figure-grid"></div>
         </div>
-        <div id="figures" class="figure-grid"></div>
         <h2>Citations</h2>
         <div id="citations"></div>
       </section>
@@ -554,9 +556,11 @@
             ? `SQLite ready (${(data.database_size / 1024 / 1024).toFixed(1)} MB)`
             : "Index unavailable";
           $("passwordPanel").hidden = !data.auth_required;
+          $("figuresSection").hidden = !data.figures_enabled;
         } catch {
           $("health").textContent = "Index unavailable";
           $("health").classList.add("warn");
+          $("figuresSection").hidden = true;
         }
       }
 
