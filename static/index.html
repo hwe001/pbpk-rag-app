@@ -582,7 +582,7 @@
             <span class="source-label">Source literature</span>
             <h3>[${idx + 1}] ${escapeHtml(item.title)}</h3>
             ${item.authors ? `<div class="authors">${escapeHtml(item.authors)}</div>` : ""}
-            <div class="meta">${pages} · ${escapeHtml(item.category || "")} · ${escapeHtml(item.tier || "")} · ${escapeHtml(item.source_name || "")} · score ${item.score.toFixed(4)}</div>
+            <div class="meta">${pages} · ${escapeHtml(item.category || "")} · ${escapeHtml(item.tier || "")} · score ${item.score.toFixed(4)}</div>
             <div class="quote">${escapeHtml(item.text)}</div>
           `;
           $("citations").appendChild(div);

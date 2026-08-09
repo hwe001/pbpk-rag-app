@@ -98,7 +98,6 @@ class SearchHit(BaseModel):
     start_page: int | None = None
     end_page: int | None = None
     tags: list[str] = []
-    locator: str | None = None
     score: float
     text: str
 
@@ -560,14 +559,13 @@ def search_chunks(question: str, top_k: int, category: str = "", tier: str = "")
                 doc_id=row["doc_id"],
                 title=row["title"],
                 authors=infer_authors(row["doc_id"], row["title"]),
-                source_name=Path(row["locator"]).name if row["locator"] else "",
+                source_name=PureWindowsPath(row["locator"]).name if row["locator"] else "",
                 category=row["category"],
                 tier=row["tier"],
                 source=row["source"],
                 start_page=row["start_page"],
                 end_page=row["end_page"],
                 tags=parse_tags(row["tags_json"]),
-                locator=row["locator"],
                 score=-rrf_by_id[chunk_id],
                 text=snippet(row["text"], 1200),
             )
