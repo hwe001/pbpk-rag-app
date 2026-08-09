@@ -42,33 +42,26 @@
         gap: 16px;
       }
       h1 {
-        font-size: 20px;
-        line-height: 1.2;
+        font-size: 32px;
+        line-height: 1.15;
         margin: 0;
-        font-weight: 650;
+        font-weight: 800;
+        letter-spacing: -0.01em;
       }
       .brand {
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 18px;
       }
       .logo {
-        height: 58px;
+        height: 84px;
         width: auto;
         display: block;
-      }
-      .visually-hidden {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
       }
       .subtitle {
         color: var(--muted);
         font-size: 13px;
-        margin-top: 3px;
+        margin-top: 4px;
       }
       footer {
         border-top: 1px solid var(--line);
@@ -367,7 +360,10 @@
       }
       @media (max-width: 480px) {
         .logo {
-          height: 42px;
+          height: 56px;
+        }
+        h1 {
+          font-size: 22px;
         }
       }
     </style>
@@ -377,7 +373,7 @@
       <div class="brand">
         <img src="/static/logo.png" alt="AI-Enabled RAG Assistant for Narcotic &amp; Opioid Pharmacokinetics" class="logo" />
         <div>
-          <h1 class="visually-hidden">AI-Enabled RAG Assistant for Narcotic &amp; Opioid Pharmacokinetics</h1>
+          <h1>GestaPK-RAG</h1>
           <div class="subtitle">Local PBPK literature assistant · SQLite retrieval · Azure OpenAI answers</div>
         </div>
       </div>
