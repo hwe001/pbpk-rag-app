@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RAG-PBPK</title>
+    <title>GestaPK-RAG</title>
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-47EBEHKBMP"></script>
     <script>
@@ -58,10 +58,16 @@
         width: auto;
         display: block;
       }
+      .domain-subtitle {
+        font-size: 15px;
+        font-weight: 600;
+        color: #1f5c53;
+        margin-top: 4px;
+      }
       .subtitle {
         color: var(--muted);
         font-size: 13px;
-        margin-top: 4px;
+        margin-top: 3px;
       }
       footer {
         border-top: 1px solid var(--line);
@@ -371,9 +377,10 @@
   <body>
     <header>
       <div class="brand">
-        <img src="/static/logo.png" alt="AI-Enabled RAG Assistant for Narcotic &amp; Opioid Pharmacokinetics" class="logo" />
+        <img src="/static/logo.png" alt="GestaPK-RAG icon" class="logo" />
         <div>
           <h1>GestaPK-RAG</h1>
+          <div class="domain-subtitle">Maternal-Fetal Pharmacokinetics of Opioids and Nicotine</div>
           <div class="subtitle">Local PBPK literature assistant · SQLite retrieval · Azure OpenAI answers</div>
         </div>
       </div>
